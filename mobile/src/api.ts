@@ -67,6 +67,7 @@ export interface Ride {
   meter_wait_min?: number | null;
   meter_duration_min?: number | null;
   meter_started_at?: string | null;
+  meter_last_at?: string | null;
   speed_kmh?: number | null;
   stopped_sec?: number | null;
   stopped_recv_at?: number | null;

@@ -177,15 +177,19 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
     try {
       const d = await api<Ride>(`/rides/${rideId}`);
       if (mountedRef.current) {
-        setRide((current) => current
-          ? {
-              ...current,
-              ...d,
-              speed_kmh: current.speed_kmh ?? d.speed_kmh,
-              stopped_sec: current.stopped_sec ?? d.stopped_sec,
-              stopped_recv_at: current.stopped_recv_at ?? d.stopped_recv_at,
-            }
-          : d);
+        setRide((current) => {
+          const meterReadAt = parseServerDate(d.meter_last_at)?.getTime();
+          const receivedAt = d.meter_last_at !== current?.meter_last_at && meterReadAt != null
+            ? meterReadAt
+            : current?.stopped_recv_at ?? d.stopped_recv_at;
+          return current ? {
+            ...current,
+            ...d,
+            speed_kmh: current.speed_kmh ?? d.speed_kmh,
+            stopped_sec: current.stopped_sec ?? d.stopped_sec,
+            stopped_recv_at: receivedAt,
+          } : { ...d, stopped_recv_at: meterReadAt ?? d.stopped_recv_at };
+        });
         setError("");
       }
     } catch (e: any) {
