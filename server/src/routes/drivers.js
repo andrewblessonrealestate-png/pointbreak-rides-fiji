@@ -2,6 +2,7 @@ const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { rideForDriver } = require('../rides/ride-utils');
+const { updateLiveMeter } = require('../rides/live-meter');
 const { sendPush } = require('../push');
 const { normEmail, validEmail, mailConfigured, sendMail } = require('../verify');
 
@@ -245,7 +246,31 @@ module.exports = (db, matchingEngine) => {
     if (onRoadside) return res.json({ ok: true, hidden: true });
     matchingEngine.updateLocation(driver.id, lat, lng);
     db.prepare('UPDATE drivers SET lat=?, lng=? WHERE id=?').run(lat, lng, driver.id);
-    res.json({ ok: true, lat, lng });
+
+    let rideLocationUpdate = null;
+    const rideId = typeof req.body.ride_id === 'string' ? req.body.ride_id : '';
+    if (rideId) {
+      const ride = db.prepare("SELECT * FROM rides WHERE id=? AND driver_id=? AND status='in_progress'")
+        .get(rideId, driver.id);
+      if (ride) {
+        const meter = updateLiveMeter(db, ride, {
+          lat,
+          lng,
+          accuracy: req.body.accuracy,
+        });
+        rideLocationUpdate = {
+          ride_id: ride.id,
+          driver_lat: lat,
+          driver_lng: lng,
+          ...meter,
+        };
+        if (typeof matchingEngine._emitToUser === 'function') {
+          matchingEngine._emitToUser(ride.rider_id, 'ride_location_update', rideLocationUpdate);
+        }
+      }
+    }
+
+    res.json({ ok: true, lat, lng, ...(rideLocationUpdate ? { ride_location_update: rideLocationUpdate } : {}) });
   });
 
   router.post('/roadside/start', (req, res) => {

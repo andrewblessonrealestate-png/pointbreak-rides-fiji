@@ -10,7 +10,7 @@ import {
   PanResponder,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, typography, fmtFare, fmtKm, fmtDuration } from "../theme";
+import { colors, typography, fmtFare, fmtKm, fmtDuration, parseServerDate } from "../theme";
 import { api, getToken, Ride, parsePath } from "../api";
 import { connectSocket, getSocket } from "../socket";
 import { isDriverApp } from "../appMode";
@@ -168,15 +168,19 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   const load = useCallback(async () => {
     try {
       const d = await api<Ride>(`/rides/${rideId}`);
-      setRide((current) => current
-        ? {
-            ...current,
-            ...d,
-            speed_kmh: current.speed_kmh ?? d.speed_kmh,
-            stopped_sec: current.stopped_sec ?? d.stopped_sec,
-            stopped_recv_at: current.stopped_recv_at ?? d.stopped_recv_at,
-          }
-        : d);
+      setRide((current) => {
+        const meterReadAt = parseServerDate(d.meter_last_at)?.getTime();
+        const receivedAt = d.meter_last_at !== current?.meter_last_at && meterReadAt != null
+          ? meterReadAt
+          : current?.stopped_recv_at ?? d.stopped_recv_at;
+        return current ? {
+          ...current,
+          ...d,
+          speed_kmh: current.speed_kmh ?? d.speed_kmh,
+          stopped_sec: current.stopped_sec ?? d.stopped_sec,
+          stopped_recv_at: receivedAt,
+        } : { ...d, stopped_recv_at: meterReadAt ?? d.stopped_recv_at };
+      });
       setError("");
     } catch (e: any) {
       setError(e.message || "Could not load ride.");
@@ -312,16 +316,49 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
         if (lastSent && movedKm < 0.005 && now - lastSent.at < 5000) return;
         lastSent = { lat: position.lat, lng: position.lng, at: now };
 
-        getSocket()?.emit("driver_location", {
-          ride_id: rideId,
-          lat: position.lat,
-          lng: position.lng,
-          accuracy: position.accuracy,
-          speed: position.speed,
-        });
-        api("/drivers/location", {
+        const socket = getSocket();
+        const socketConnected = !!socket?.connected;
+        if (socketConnected) {
+          socket.emit("driver_location", {
+            ride_id: rideId,
+            lat: position.lat,
+            lng: position.lng,
+            accuracy: position.accuracy,
+            speed: position.speed,
+          });
+        }
+        const locationBody: Record<string, unknown> = { lat: position.lat, lng: position.lng };
+        if (!socketConnected) {
+          Object.assign(locationBody, {
+            ride_id: rideId,
+            accuracy: position.accuracy,
+            speed: position.speed,
+          });
+        }
+        api<{ ride_location_update?: {
+          ride_id: string;
+          meter_distance_km?: number;
+          meter_fare?: number;
+          meter_wait_min?: number;
+          meter_duration_min?: number;
+          speed_kmh?: number;
+          stopped_sec?: number;
+        } }>("/drivers/location", {
           method: "POST",
-          body: { lat: position.lat, lng: position.lng },
+          body: locationBody,
+        }).then((result) => {
+          const reading = result.ride_location_update;
+          if (!reading || reading.ride_id !== rideId) return;
+          setRide((current) => current ? {
+            ...current,
+            meter_distance_km: reading.meter_distance_km,
+            meter_fare: reading.meter_fare,
+            meter_wait_min: reading.meter_wait_min,
+            meter_duration_min: reading.meter_duration_min,
+            speed_kmh: reading.speed_kmh,
+            stopped_sec: reading.stopped_sec,
+            stopped_recv_at: Date.now(),
+          } : current);
         }).catch((e: any) => setLocationError(e.message || "Could not update your location."));
       },
       (e) => setLocationError(e.message),

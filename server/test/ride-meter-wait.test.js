@@ -1,7 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { meterWaitingIncrement } = require('../src/realtime');
+const { advanceMeterAnchor } = require('../src/rides/live-meter');
 const { calculateFare } = require('../src/rides/fare');
+
+test('meter counts clear GPS movement even when the device reports zero speed', () => {
+  const start = { lat: -18.1416, lng: 178.4419, t: 1000, speed: 0 };
+  const result = advanceMeterAnchor(start, {
+    lat: -18.1407,
+    lng: 178.4419,
+    accuracy: 5,
+    speed: 0,
+  }, 61000);
+
+  assert.ok(result.distanceKm > 0.09);
+  assert.ok(result.anchor.speed > 5);
+});
 
 test('waiting meter counts normal five-second stopped-location updates', () => {
   assert.equal(meterWaitingIncrement(5 / 60, 0), 5 / 60);

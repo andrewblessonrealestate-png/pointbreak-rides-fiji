@@ -601,46 +601,6 @@ function enableEmergencySound() {
   }
 }
 
-function playEmergencyAlertSound() {
-  if (!emergencyAudioEnabled || !emergencyAudioContext) return;
-  const ctx = emergencyAudioContext;
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-  const now = ctx.currentTime;
-  [880, 660, 880, 660, 880, 660].forEach((frequency, index) => {
-    const start = now + index * 0.2;
-    const oscillator = ctx.createOscillator();
-    const gain = ctx.createGain();
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(frequency, start);
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(0.22, start + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
-    oscillator.connect(gain);
-    gain.connect(ctx.destination);
-    oscillator.start(start);
-    oscillator.stop(start + 0.17);
-  });
-}
-
-function enableEmergencySound() {
-  const status = document.getElementById('emergency-sound-status');
-  const button = document.getElementById('emergency-sound-enable');
-  try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) throw new Error('Audio is not supported by this browser.');
-    emergencyAudioContext = emergencyAudioContext || new AudioContextClass();
-    emergencyAudioContext.resume().then(() => {
-      emergencyAudioEnabled = true;
-      if (status) status.textContent = 'SOS sound is enabled for new driver alerts.';
-      if (button) button.textContent = 'SOS sound enabled';
-    }).catch(() => {
-      if (status) status.textContent = 'Could not enable alert sound. Check your browser audio settings.';
-    });
-  } catch (error) {
-    if (status) status.textContent = error.message || 'Could not enable alert sound.';
-  }
-}
-
 async function loadEmergencyAlerts() {
   if (!adminToken || emergencyAlertsLoading) return;
   const count = document.getElementById('emergency-alert-count');
