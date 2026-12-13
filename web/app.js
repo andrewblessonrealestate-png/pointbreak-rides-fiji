@@ -14,6 +14,8 @@ let hasLoadedEmergencyAlerts = false;
 let emergencyAlertsLoading = false;
 let emergencyAudioContext = null;
 let emergencyAudioEnabled = false;
+let ringingSosAlertIds = new Set();
+let sosAlarmTimer = null;
 let websiteContent = null;
 let websitePosts = [];
 let websiteMedia = [];
@@ -516,7 +518,7 @@ function renderEmergencyAlerts() {
       ? `SOS · ${alert.ride_id ? alert.ride_status || 'Active ride' : 'No active ride'}`
       : `EMERGENCY · ${alert.ride_status || 'Active ride'}`;
     const locationLink = Number.isFinite(lat) && Number.isFinite(lng)
-      ? `<a href="https://maps.google.com/?q=${lat},${lng}" target="_blank" rel="noopener noreferrer">Open driver location ↗</a>`
+      ? `<a href="https://maps.google.com/?q=${lat},${lng}" ${alert.alert_type === 'sos' ? `data-sos-alert-id="${escapeHtml(alert.id)}"` : ''} target="_blank" rel="noopener noreferrer">Open driver location ↗</a>`
       : '<span class="admin-hint">Driver location unavailable</span>';
     return `
       <article class="emergency-alert-card">
@@ -535,6 +537,68 @@ function renderEmergencyAlerts() {
         <div class="emergency-alert-location">${locationLink}</div>
       </article>`;
   }).join('');
+  if (!box.dataset.sosAlarmHandler) {
+    box.dataset.sosAlarmHandler = 'true';
+    box.addEventListener('click', (event) => {
+      const link = event.target.closest && event.target.closest('a[data-sos-alert-id]');
+      if (link && box.contains(link)) acknowledgeSosAlert(link.dataset.sosAlertId);
+    });
+  }
+}
+
+function playEmergencyAlertSound() {
+  if (!emergencyAudioEnabled || !emergencyAudioContext || !ringingSosAlertIds.size) return;
+  const ctx = emergencyAudioContext;
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  const now = ctx.currentTime;
+  [880, 660, 880, 660, 880, 660].forEach((frequency, index) => {
+    const start = now + index * 0.2;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.22, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.start(start);
+    oscillator.stop(start + 0.17);
+  });
+}
+
+function startSosAlarm() {
+  if (!ringingSosAlertIds.size || !emergencyAudioEnabled || sosAlarmTimer) return;
+  playEmergencyAlertSound();
+  sosAlarmTimer = setInterval(playEmergencyAlertSound, 1800);
+}
+
+function acknowledgeSosAlert(alertId) {
+  ringingSosAlertIds.delete(alertId);
+  if (!ringingSosAlertIds.size && sosAlarmTimer) {
+    clearInterval(sosAlarmTimer);
+    sosAlarmTimer = null;
+  }
+}
+
+function enableEmergencySound() {
+  const status = document.getElementById('emergency-sound-status');
+  const button = document.getElementById('emergency-sound-enable');
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) throw new Error('Audio is not supported by this browser.');
+    emergencyAudioContext = emergencyAudioContext || new AudioContextClass();
+    emergencyAudioContext.resume().then(() => {
+      emergencyAudioEnabled = true;
+      if (status) status.textContent = 'SOS sound is enabled for new driver alerts.';
+      if (button) button.textContent = 'SOS sound enabled';
+      startSosAlarm();
+    }).catch(() => {
+      if (status) status.textContent = 'Could not enable alert sound. Check your browser audio settings.';
+    });
+  } catch (error) {
+    if (status) status.textContent = error.message || 'Could not enable alert sound.';
+  }
 }
 
 function playEmergencyAlertSound() {
@@ -588,11 +652,15 @@ async function loadEmergencyAlerts() {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
     const nextAlerts = Array.isArray(data.alerts) ? data.alerts : [];
-    const newSosAlert = hasLoadedEmergencyAlerts && nextAlerts.some((alert) =>
-      alert.alert_type === 'sos' && !seenEmergencyAlertIds.has(alert.id)
-    );
+    if (hasLoadedEmergencyAlerts) {
+      nextAlerts.forEach((alert) => {
+        if (alert.alert_type === 'sos' && !seenEmergencyAlertIds.has(alert.id)) {
+          ringingSosAlertIds.add(alert.id);
+        }
+      });
+    }
     nextAlerts.forEach((alert) => seenEmergencyAlertIds.add(alert.id));
-    if (newSosAlert) playEmergencyAlertSound();
+    startSosAlarm();
     emergencyAlerts = nextAlerts;
     hasLoadedEmergencyAlerts = true;
     renderEmergencyAlerts();
@@ -610,9 +678,17 @@ async function clearEmergencyAlerts() {
   const button = document.getElementById('emergency-alert-clear');
   if (button) button.disabled = true;
   try {
-    const res = await fetch(`${API_URL}/api/admin/emergency-alerts/clear`, { method: 'POST' });
+    const res = await fetch(`${API_URL}/api/admin/emergency-alerts/clear`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${adminToken}` },
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Failed (${res.status})`);
+    ringingSosAlertIds.clear();
+    if (sosAlarmTimer) {
+      clearInterval(sosAlarmTimer);
+      sosAlarmTimer = null;
+    }
     await loadEmergencyAlerts();
   } catch (error) {
     if (button) button.disabled = false;
