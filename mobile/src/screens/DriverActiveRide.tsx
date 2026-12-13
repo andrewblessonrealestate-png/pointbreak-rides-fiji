@@ -84,8 +84,9 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   };
   const meterSheetPan = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        Math.abs(gesture.dy) > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
       onPanResponderMove: (_, gesture) => {
         const max = Math.max(0, meterSheetHeight.current - METER_SHEET_PEEK_HEIGHT);
         const base = meterSheetCollapsedRef.current ? max : 0;
@@ -93,11 +94,12 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
       },
       onPanResponderRelease: (_, gesture) => {
         const max = Math.max(0, meterSheetHeight.current - METER_SHEET_PEEK_HEIGHT);
-        if (Math.abs(gesture.dy) < 6) {
-          slideMeterSheet(!meterSheetCollapsedRef.current);
-        } else {
-          slideMeterSheet(gesture.dy > max / 3 || gesture.vy > 0.5);
-        }
+        const collapsed = gesture.dy > max / 3 || gesture.vy > 0.5
+          ? true
+          : gesture.dy < -max / 3 || gesture.vy < -0.5
+            ? false
+            : meterSheetCollapsedRef.current;
+        slideMeterSheet(collapsed);
       },
     })
   ).current;
@@ -526,18 +528,20 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
         ]}
       >
         {status === "in_progress" ? (
-          <View
-            style={styles.meterSheetGrabHit}
-            accessibilityRole="button"
-            accessibilityLabel={meterSheetCollapsed ? "Show trip controls and meter" : "Drag down to view the full map"}
-            accessibilityHint="Swipe down to expand the map or swipe up to show trip controls"
-            onAccessibilityTap={() => slideMeterSheet(!meterSheetCollapsedRef.current)}
-            {...meterSheetPan.panHandlers}
-          >
-            <View style={styles.meterSheetGrabber} />
-            <Text style={styles.meterSheetHint}>
-              {meterSheetCollapsed ? "Swipe up to view trip controls" : "Swipe down for full map"}
-            </Text>
+          <View style={styles.meterSheetGrabHit} {...meterSheetPan.panHandlers}>
+            <TouchableOpacity
+              style={styles.meterSheetGrabButton}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel={meterSheetCollapsed ? "Show trip controls and meter" : "Drag down to view the full map"}
+              accessibilityHint="Swipe down to expand the map or swipe up to show trip controls"
+              onPress={() => slideMeterSheet(!meterSheetCollapsedRef.current)}
+            >
+              <View style={styles.meterSheetGrabber} />
+              <Text style={styles.meterSheetHint}>
+                {meterSheetCollapsed ? "Swipe up to view trip controls" : "Swipe down for full map"}
+              </Text>
+            </TouchableOpacity>
           </View>
         ) : null}
         {status === "completed" ? (
@@ -773,6 +777,7 @@ const styles = StyleSheet.create({
     marginTop: -4,
     cursor: "grab" as any,
   },
+  meterSheetGrabButton: { alignItems: "center", alignSelf: "stretch" },
   meterSheetGrabber: {
     width: 42,
     height: 5,
