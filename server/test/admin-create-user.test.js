@@ -7,9 +7,17 @@ const { initSchema } = require('../src/config/schema');
 const { generateTokens } = require('../src/config/jwt');
 const { setupSocket } = require('../src/realtime');
 
-test('admin can create a rider who can log in with phone and password', async (t) => {
+test('admin-created accounts support device-specific rider and driver sessions', async (t) => {
   const SQL = await initSqlJs();
   const raw = new SQL.Database();
+  raw.exec(`
+    CREATE TABLE account_devices (
+      user_id TEXT PRIMARY KEY,
+      device_id TEXT NOT NULL,
+      bound_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    INSERT INTO account_devices (user_id, device_id) VALUES ('stale-driver', 'native:old-driver-device');
+  `);
   const db = {
     exec: (sql) => raw.exec(sql),
     prepare(sql) {
@@ -35,6 +43,15 @@ test('admin can create a rider who can log in with phone and password', async (t
     },
   };
   initSchema(db);
+  const devicePrimaryKey = db.prepare('PRAGMA table_info(account_devices)').all()
+    .filter((column) => column.pk > 0)
+    .sort((a, b) => a.pk - b.pk)
+    .map((column) => column.name);
+  assert.deepEqual(devicePrimaryKey, ['user_id', 'device_id']);
+  assert.equal(
+    db.prepare('SELECT device_id FROM account_devices WHERE user_id=?').get('stale-driver').device_id,
+    'native:old-driver-device'
+  );
   const app = express();
   app.locals.db = db;
   app.use(express.json());
@@ -80,6 +97,7 @@ test('admin can create a rider who can log in with phone and password', async (t
   assert.equal(await bcrypt.compare(input.password, saved.password_hash), true);
   assert.equal(saved.email, null);
   assert.equal((await post('/admin/users', input, admin)).status, 409);
+  assert.equal((await post(`/admin/users/${encodeURIComponent(saved.id)}/reset-device`, {}, rider)).status, 403);
   assert.equal((await post('/auth/login', { phone: saved.phone, password: 'wrong' })).status, 401);
   const deviceA = 'native:device-one-1234';
   const deviceB = 'native:device-two-5678';
@@ -90,8 +108,12 @@ test('admin can create a rider who can log in with phone and password', async (t
   assert.equal((await post('/auth/login', { phone: saved.phone, password: input.password }, undefined, deviceA)).status, 200);
 
   const otherDeviceLogin = await post('/auth/login', { phone: saved.phone, password: input.password }, undefined, deviceB);
-  assert.equal(otherDeviceLogin.status, 409);
-  assert.equal(otherDeviceLogin.body.code, 'ACCOUNT_DEVICE_BOUND');
+  assert.equal(otherDeviceLogin.status, 200);
+  assert.deepEqual(
+    db.prepare('SELECT device_id FROM account_devices WHERE user_id=? ORDER BY device_id').all(saved.id)
+      .map((row) => row.device_id),
+    [deviceA, deviceB]
+  );
 
   assert.equal((await get('/private', login.body.accessToken, deviceA)).status, 200);
   const otherDeviceRequest = await get('/private', login.body.accessToken, deviceB);
@@ -104,6 +126,7 @@ test('admin can create a rider who can log in with phone and password', async (t
   const wrongDeviceRefresh = await post('/auth/refresh', { refreshToken: login.body.refreshToken }, undefined, deviceB);
   assert.equal(wrongDeviceRefresh.status, 409);
   assert.equal(wrongDeviceRefresh.body.code, 'ACCOUNT_DEVICE_BOUND');
+  assert.equal((await post('/auth/refresh', { refreshToken: otherDeviceLogin.body.refreshToken }, undefined, deviceB)).status, 200);
 
   let onConnection;
   const io = { on: (event, callback) => { if (event === 'connection') onConnection = callback; } };
@@ -124,18 +147,31 @@ test('admin can create a rider who can log in with phone and password', async (t
   }
   assert.equal(identify(deviceA).ok, true);
   assert.equal(identify(deviceB).code, 'ACCOUNT_DEVICE_BOUND');
+  const deviceBHandlers = {};
+  const deviceBEmitted = [];
+  const deviceBSocket = {
+    id: 'socket-device-b',
+    on: (event, callback) => { deviceBHandlers[event] = callback; },
+    emit: (event, body) => { deviceBEmitted.push({ event, body }); },
+    join() {},
+  };
+  onConnection(deviceBSocket);
+  deviceBHandlers.identify({ token: otherDeviceLogin.body.accessToken, deviceId: deviceB });
+  assert.equal(deviceBEmitted.find((event) => event.event === 'identified').body.ok, true);
 
   const wrongDeviceLogout = await post('/auth/logout', {}, login.body.accessToken, deviceB);
   assert.equal(wrongDeviceLogout.status, 403);
-  assert.equal(db.prepare('SELECT device_id FROM account_devices WHERE user_id=?').get(saved.id).device_id, deviceA);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM account_devices WHERE user_id=?').get(saved.id).count, 2);
 
   const signedOut = await post('/auth/logout', {}, login.body.accessToken, deviceA);
   assert.equal(signedOut.status, 200);
-  assert.equal(db.prepare('SELECT device_id FROM account_devices WHERE user_id=?').get(saved.id), undefined);
+  assert.equal(
+    db.prepare('SELECT device_id FROM account_devices WHERE user_id=?').get(saved.id).device_id,
+    deviceB
+  );
 
   const nextDeviceLogin = await post('/auth/login', { phone: saved.phone, password: input.password }, undefined, deviceB);
   assert.equal(nextDeviceLogin.status, 200);
-  assert.equal((await get('/private', login.body.accessToken, deviceA)).status, 403);
   assert.equal((await get('/private', nextDeviceLogin.body.accessToken, deviceB)).status, 200);
 
   db.prepare('INSERT INTO users (id,name,phone,password_hash,role) VALUES (?,?,?,?,?)')
@@ -143,4 +179,66 @@ test('admin can create a rider who can log in with phone and password', async (t
   const legacyToken = generateTokens('legacy-id', 'rider').accessToken;
   assert.equal((await get('/private', legacyToken, 'native:legacy-device-1234')).status, 200);
   assert.equal((await get('/private', legacyToken)).status, 403);
+
+  const driverPassword = 'another secure password';
+  const driverHash = await bcrypt.hash(driverPassword, 10);
+  db.prepare('INSERT INTO users (id,name,phone,password_hash,role) VALUES (?,?,?,?,?)')
+    .run('stale-driver', 'Test Driver', '+6797000000', driverHash, 'driver');
+  const driverLoginA = await post(
+    '/auth/login',
+    { phone: '+6797000000', password: driverPassword },
+    undefined,
+    'native:new-driver-device-1234'
+  );
+  assert.equal(driverLoginA.status, 200);
+  const driverLoginB = await post(
+    '/auth/login',
+    { phone: '+6797000000', password: driverPassword },
+    undefined,
+    'native:second-driver-device-5678'
+  );
+  assert.equal(driverLoginB.status, 200);
+  assert.equal(
+    db.prepare('SELECT COUNT(*) AS count FROM account_devices WHERE user_id=?').get('stale-driver').count,
+    3
+  );
+  assert.equal((await get('/private', driverLoginA.body.accessToken, 'native:new-driver-device-1234')).status, 200);
+  assert.equal((await get('/private', driverLoginB.body.accessToken, 'native:second-driver-device-5678')).status, 200);
+
+  db.prepare(`
+    INSERT INTO drivers (id, user_id, full_name, phone, vehicle_type, vehicle_model, license_plate)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run('driver-record', 'stale-driver', 'Test Driver', '+6797000000', 'Taxi', 'Car', 'TEST123');
+  db.prepare(`
+    INSERT INTO rides (
+      id, rider_id, driver_id, pickup_place, dropoff_place, pickup_lat, pickup_lng,
+      dropoff_lat, dropoff_lng, fare, status, distance_km, duration_min
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    'active-driver-ride', saved.id, 'driver-record', 'Pickup', 'Dropoff',
+    -17.7, 177.4, -17.8, 177.5, 10, 'in_progress', 2, 5
+  );
+  const activeReset = await post('/admin/users/stale-driver/reset-device', {}, admin);
+  assert.equal(activeReset.status, 409);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM account_devices WHERE user_id=?').get('stale-driver').count, 3);
+  assert.equal((await get('/private', driverLoginA.body.accessToken, 'native:new-driver-device-1234')).status, 200);
+
+  db.prepare('DELETE FROM rides WHERE id=?').run('active-driver-ride');
+  const reset = await post('/admin/users/stale-driver/reset-device', {}, admin);
+  assert.equal(reset.status, 200);
+  assert.equal(reset.body.devicesReset, 3);
+  assert.equal((await get('/private', driverLoginA.body.accessToken, 'native:new-driver-device-1234')).status, 401);
+  assert.equal((await get('/private', driverLoginB.body.accessToken, 'native:second-driver-device-5678')).status, 401);
+  assert.equal(
+    (await post('/auth/refresh', { refreshToken: driverLoginA.body.refreshToken }, undefined, 'native:new-driver-device-1234')).body.code,
+    'SESSION_RESET'
+  );
+  const recoveredLogin = await post(
+    '/auth/login',
+    { phone: '+6797000000', password: driverPassword },
+    undefined,
+    'native:recovered-driver-device-9012'
+  );
+  assert.equal(recoveredLogin.status, 200);
+  assert.equal((await get('/private', recoveredLogin.body.accessToken, 'native:recovered-driver-device-9012')).status, 200);
 });

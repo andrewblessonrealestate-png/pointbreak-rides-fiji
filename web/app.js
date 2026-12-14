@@ -794,6 +794,7 @@ function renderAccounts() {
         <td><button class="reg-btn reg-btn-ghost" onclick="viewAccount('${id}')">View</button>
         <button class="reg-btn reg-btn-ghost" onclick="messageAccount('${id}')">Message</button>
         <button class="reg-btn reg-btn-ghost" onclick="setEmail('${id}')">Email</button>
+        <button class="reg-btn reg-btn-ghost" onclick="resetDevices('${id}')">Reset device</button>
         <button class="reg-btn reg-btn-ghost" onclick="resetPassword('${id}')">Reset password</button>
         <button class="reg-btn reg-btn-ghost" onclick="toggleSuspend('${id}')">${u.suspended ? 'Restore' : 'Suspend'}</button>
         <button class="reg-btn" style="background:#c0392b" onclick="deleteAccount('${id}')">Delete</button></td></tr>`;
@@ -910,6 +911,15 @@ async function resetPassword(id) {
     const r = await acctApi(`/users/${encodeURIComponent(id)}/reset-password`, 'POST', { password: custom });
     alert(`New password for ${u.name} (${u.phone}):\n\n${r.password}\n\nGive it to the user and ask them to sign in.`);
     acctMsg(`Password reset for ${u.name}`, true);
+  } catch (e) { acctMsg(e.message, false); }
+}
+
+async function resetDevices(id) {
+  const u = accounts.find(x => x.id === id);
+  if (!u || !confirm(`Reset device access for ${u.name} (${u.role})? This signs them out on all devices. They can sign in again after the reset.`)) return;
+  try {
+    const r = await acctApi(`/users/${encodeURIComponent(id)}/reset-device`, 'POST');
+    acctMsg(`Device access reset for ${u.name}. ${r.devicesReset || 0} device(s) cleared; all sessions were signed out.`, true);
   } catch (e) { acctMsg(e.message, false); }
 }
 

@@ -9,6 +9,7 @@ test('driver location HTTP fallback updates and broadcasts the active ride meter
   const SQL = await initSqlJs();
   const sqlite = new SQL.Database();
   sqlite.run(`
+    CREATE TABLE users (id TEXT PRIMARY KEY, auth_version INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE account_devices (user_id TEXT PRIMARY KEY, device_id TEXT NOT NULL);
     CREATE TABLE drivers (id TEXT PRIMARY KEY, user_id TEXT, lat REAL, lng REAL);
     CREATE TABLE roadside_trips (driver_id TEXT, status TEXT, created_at TEXT);
@@ -35,6 +36,7 @@ test('driver location HTTP fallback updates and broadcasts the active ride meter
       -18.1416, 178.4419, -18.1416, 178.4419
     );
   `);
+  sqlite.run("INSERT INTO users (id) VALUES ('user-1')");
 
   const db = {
     prepare(sql) {

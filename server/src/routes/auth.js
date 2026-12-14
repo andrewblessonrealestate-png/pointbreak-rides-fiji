@@ -39,7 +39,7 @@ function parseDocuments(input) {
 module.exports = (db) => {
   const deviceIdForUser = (user, req, res) => {
     if (user.role === 'admin') return undefined;
-    const result = checkDeviceBinding(db, user.id, requestDeviceId(req));
+    const result = checkDeviceBinding(db, user.id, requestDeviceId(req), { register: true });
     if (!result.ok) {
       const status = result.code === 'ACCOUNT_DEVICE_BOUND' ? 409 : 400;
       res.status(status).json({ error: result.error, code: result.code });
@@ -54,7 +54,7 @@ module.exports = (db) => {
       const driver = db.prepare('SELECT * FROM drivers WHERE user_id=?').get(user.id);
       if (driver) payload.driverProfile = driver;
     }
-    return { user: payload, ...generateTokens(user.id, user.role, deviceId) };
+    return { user: payload, ...generateTokens(user.id, user.role, deviceId, user.auth_version || 0) };
   };
 
   router.post('/logout', requireAuth, (req, res) => {
@@ -205,7 +205,7 @@ module.exports = (db) => {
         if (driver) payload.driverProfile = driver;
       }
 
-      const tokens = generateTokens(user.id, user.role, deviceId);
+      const tokens = generateTokens(user.id, user.role, deviceId, user.auth_version || 0);
       res.json({ user: payload, ...tokens });
     } catch (err) {
       res.status(500).json({ error: 'Login failed' });
@@ -220,10 +220,16 @@ module.exports = (db) => {
       const user = db.prepare('SELECT * FROM users WHERE id=?').get(decoded.userId);
       if (!user) return res.status(401).json({ error: 'User not found' });
       if (user.suspended) return res.status(403).json({ error: 'This account has been suspended. Contact Vitify Rides support.' });
+      if ((decoded.sessionVersion || 0) !== (user.auth_version || 0)) {
+        return res.status(401).json({ error: 'Your session was reset. Please sign in again.', code: 'SESSION_RESET' });
+      }
       let deviceId;
       if (user.role !== 'admin') {
         deviceId = requestDeviceId(req);
-        const binding = checkDeviceBinding(db, user.id, deviceId, { allowLegacy: true });
+        const binding = checkDeviceBinding(db, user.id, deviceId, {
+          allowLegacy: true,
+          register: !decoded.deviceId,
+        });
         if (!binding.ok || (decoded.deviceId && decoded.deviceId !== deviceId)) {
           const error = binding.ok
             ? { code: 'ACCOUNT_DEVICE_BOUND', error: 'This account is signed in on another device. Sign out there first, then try again. If you no longer have that device, email pointbreakfj@gmail.com to request a device reset.' }
@@ -239,7 +245,7 @@ module.exports = (db) => {
         if (driver) payload.driverProfile = driver;
       }
 
-      const tokens = generateTokens(user.id, user.role, deviceId);
+      const tokens = generateTokens(user.id, user.role, deviceId, user.auth_version || 0);
       res.json({ user: payload, ...tokens });
     } catch (err) {
       res.status(401).json({ error: 'Invalid refresh token' });

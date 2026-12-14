@@ -20,8 +20,8 @@ function requestDeviceId(req) {
   return value == null ? null : typeof value === 'string' ? value : '';
 }
 
-function checkDeviceBinding(db, userId, deviceId, { allowLegacy = false } = {}) {
-  const binding = db.prepare('SELECT device_id FROM account_devices WHERE user_id=?').get(userId);
+function checkDeviceBinding(db, userId, deviceId, { allowLegacy = false, register = false } = {}) {
+  const binding = db.prepare('SELECT device_id FROM account_devices WHERE user_id=? LIMIT 1').get(userId);
 
   if (deviceId == null || deviceId === '') {
     if (binding) return { ok: false, ...DEVICE_ERRORS.bound };
@@ -31,12 +31,12 @@ function checkDeviceBinding(db, userId, deviceId, { allowLegacy = false } = {}) 
 
   if (!DEVICE_ID_PATTERN.test(deviceId)) return { ok: false, ...DEVICE_ERRORS.invalid };
 
-  if (!binding) {
+  if (register) {
     db.prepare('INSERT OR IGNORE INTO account_devices (user_id, device_id) VALUES (?,?)').run(userId, deviceId);
   }
-
-  const saved = db.prepare('SELECT device_id FROM account_devices WHERE user_id=?').get(userId);
-  if (!saved || saved.device_id !== deviceId) return { ok: false, ...DEVICE_ERRORS.bound };
+  const saved = db.prepare('SELECT 1 AS bound FROM account_devices WHERE user_id=? AND device_id=?')
+    .get(userId, deviceId);
+  if (!saved) return { ok: false, ...DEVICE_ERRORS.bound };
   return { ok: true, deviceId };
 }
 
