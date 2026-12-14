@@ -21,9 +21,19 @@ function setupSocket(io, matchingEngine, db) {
         const decoded = verifyAccessToken(token);
         const user = db.prepare('SELECT * FROM users WHERE id=?').get(decoded.userId);
         if (!user) return socket.emit('identified', { ok: false, error: 'User not found' });
+        if ((decoded.sessionVersion || 0) !== (user.auth_version || 0)) {
+          return socket.emit('identified', {
+            ok: false,
+            error: 'Your session was reset. Please sign in again.',
+            code: 'SESSION_RESET',
+          });
+        }
         if (user.role === 'rider' || user.role === 'driver') {
           const deviceId = data && data.deviceId;
-          const binding = checkDeviceBinding(db, user.id, deviceId, { allowLegacy: true });
+          const binding = checkDeviceBinding(db, user.id, deviceId, {
+            allowLegacy: true,
+            register: !decoded.deviceId,
+          });
           if (!binding.ok || (decoded.deviceId && decoded.deviceId !== deviceId)) {
             const error = binding.ok
               ? { code: 'ACCOUNT_DEVICE_BOUND', error: 'This account is linked to another device. Email pointbreakfj@gmail.com to request a device reset.' }

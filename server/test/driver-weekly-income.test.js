@@ -10,6 +10,7 @@ test('driver weekly income includes recent rides and meter trips and resets afte
   const SQL = await initSqlJs();
   const sqlite = new SQL.Database();
   sqlite.run(`
+    CREATE TABLE users (id TEXT PRIMARY KEY, auth_version INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE drivers (id TEXT PRIMARY KEY, user_id TEXT NOT NULL);
     CREATE TABLE rides (
       id TEXT PRIMARY KEY,
@@ -31,6 +32,7 @@ test('driver weekly income includes recent rides and meter trips and resets afte
       ended_at TEXT
     );
   `);
+  sqlite.run("INSERT INTO users (id) VALUES ('user-1')");
   sqlite.run("INSERT INTO drivers VALUES ('driver-1', 'user-1')");
   sqlite.run("INSERT INTO rides VALUES ('recent-ride', 'driver-1', 'completed', 50, NULL, datetime('now','-2 days'), NULL, datetime('now','-2 days'), NULL)");
   sqlite.run("INSERT INTO rides VALUES ('old-ride', 'driver-1', 'completed', 100, NULL, datetime('now','-9 days'), NULL, datetime('now','-9 days'), NULL)");

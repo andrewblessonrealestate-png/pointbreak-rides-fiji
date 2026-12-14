@@ -12,6 +12,29 @@ function ensureColumn(db, table, column, def) {
   }
 }
 
+function migrateAccountDevices(db) {
+  const primaryKey = db.prepare('PRAGMA table_info(account_devices)').all()
+    .filter((column) => column.pk > 0)
+    .sort((a, b) => a.pk - b.pk)
+    .map((column) => column.name);
+  if (primaryKey.length === 2 && primaryKey[0] === 'user_id' && primaryKey[1] === 'device_id') return;
+
+  db.exec(`
+BEGIN TRANSACTION;
+ALTER TABLE account_devices RENAME TO account_devices_legacy;
+CREATE TABLE account_devices (
+  user_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  bound_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, device_id)
+);
+INSERT OR IGNORE INTO account_devices (user_id, device_id, bound_at)
+SELECT user_id, device_id, bound_at FROM account_devices_legacy;
+DROP TABLE account_devices_legacy;
+COMMIT;
+`);
+}
+
 function initSchema(db) {
   db.exec(`
 CREATE TABLE IF NOT EXISTS users (
@@ -225,6 +248,7 @@ COMMIT;
   ensureColumn(db, 'users', 'email_verified', 'INTEGER DEFAULT 0');
   ensureColumn(db, 'users', 'suspended_reason', 'TEXT');
   ensureColumn(db, 'users', 'suspended_at', 'TEXT');
+  ensureColumn(db, 'users', 'auth_version', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'emergency_alerts', 'cleared_at', 'TEXT');
   ensureColumn(db, 'driver_sos_alerts', 'cleared_at', 'TEXT');
   ensureColumn(db, 'roadside_trips', 'status', "TEXT DEFAULT 'finished'");
@@ -244,11 +268,13 @@ CREATE TABLE IF NOT EXISTS user_documents (
 );
 CREATE INDEX IF NOT EXISTS idx_user_documents_user ON user_documents(user_id);
 CREATE TABLE IF NOT EXISTS account_devices (
-  user_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
   device_id TEXT NOT NULL,
-  bound_at TEXT NOT NULL DEFAULT (datetime('now'))
+  bound_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, device_id)
 );
 `);
+  migrateAccountDevices(db);
 }
 
 module.exports = { initSchema };

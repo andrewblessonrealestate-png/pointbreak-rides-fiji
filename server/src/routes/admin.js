@@ -327,6 +327,37 @@ module.exports = (db, matchingEngine, io) => {
     res.json({ ok: true, id, pushed: pushed > 0 });
   });
 
+  router.post('/users/:id/reset-device', (req, res) => {
+    const user = db.prepare('SELECT id, role FROM users WHERE id=?').get(req.params.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.role === 'admin') return res.status(400).json({ error: 'Admin device access cannot be reset here' });
+
+    const driver = db.prepare('SELECT id FROM drivers WHERE user_id=?').get(user.id);
+    const activeRide = db.prepare(
+      "SELECT id FROM rides WHERE (rider_id=? OR driver_id=?) AND status IN ('requested','accepted','arrived','picking_up','in_progress') LIMIT 1"
+    ).get(user.id, driver ? driver.id : '');
+    if (activeRide) {
+      return res.status(409).json({ error: 'Device access cannot be reset while this user has an active ride' });
+    }
+
+    const registeredDevices = db.prepare('SELECT COUNT(*) AS count FROM account_devices WHERE user_id=?').get(user.id).count;
+    try {
+      db.exec('BEGIN TRANSACTION');
+      db.prepare('UPDATE users SET auth_version=COALESCE(auth_version,0)+1 WHERE id=?').run(user.id);
+      db.prepare('DELETE FROM account_devices WHERE user_id=?').run(user.id);
+      db.exec('COMMIT');
+      res.json({ ok: true, devicesReset: registeredDevices });
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Failed to roll back user device reset:', rollbackError);
+      }
+      console.error('Failed to reset user device access:', error);
+      res.status(500).json({ error: 'Could not reset device access' });
+    }
+  });
+
   // Passwords are hashed and cannot be read; set a temporary one to help a locked-out user.
   router.post('/users/:id/reset-password', async (req, res) => {
     const user = db.prepare('SELECT id, role FROM users WHERE id=?').get(req.params.id);
