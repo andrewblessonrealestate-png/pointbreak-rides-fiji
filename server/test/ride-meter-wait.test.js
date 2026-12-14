@@ -17,6 +17,56 @@ test('meter counts clear GPS movement even when the device reports zero speed', 
   assert.ok(result.anchor.speed > 5);
 });
 
+test('meter converts GPS speed to km/h for waiting detection before a long movement segment', () => {
+  const start = { lat: -18.1416, lng: 178.4419, t: 1000, speed: 0 };
+  const moving = advanceMeterAnchor(start, {
+    lat: -18.14159,
+    lng: 178.4419,
+    accuracy: 5,
+    speed: 1,
+  }, 3000);
+
+  assert.equal(moving.distanceKm, 0);
+  assert.equal(moving.anchor.speed, 3.6);
+  assert.equal(meterWaitingIncrement(5 / 60, moving.anchor.speed), 5 / 60);
+  assert.equal(meterWaitingIncrement(5 / 60, 3 * 3.6), 0);
+});
+
+test('meter switches from moving to waiting when GPS speed falls below 10 km/h', () => {
+  const moving = { lat: -18.1416, lng: 178.4419, t: 1000, speed: 15 };
+  const stopped = advanceMeterAnchor(moving, {
+    lat: moving.lat,
+    lng: moving.lng,
+    accuracy: 5,
+    speed: 0,
+  }, 6000);
+
+  assert.equal(stopped.anchor.speed, 0);
+  assert.equal(meterWaitingIncrement(5 / 60, stopped.anchor.speed), 5 / 60);
+});
+
+test('meter adds GPS segments through turns and reverse direction', () => {
+  let anchor = { lat: -18.1416, lng: 178.4419, t: 1000, speed: 0 };
+  let distanceKm = 0;
+  const positions = [
+    { lat: -18.1416, lng: 178.44203 },
+    { lat: -18.14149, lng: 178.44203 },
+    { lat: -18.1416, lng: 178.44203 },
+  ];
+
+  positions.forEach((position, index) => {
+    const result = advanceMeterAnchor(anchor, {
+      ...position,
+      accuracy: 3,
+      speed: 2,
+    }, 6000 + index * 5000);
+    distanceKm += result.distanceKm;
+    anchor = result.anchor;
+  });
+
+  assert.ok(distanceKm > 0.03);
+});
+
 test('waiting meter counts normal five-second stopped-location updates', () => {
   assert.equal(meterWaitingIncrement(5 / 60, 0), 5 / 60);
 });

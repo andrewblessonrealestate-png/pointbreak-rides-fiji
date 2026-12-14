@@ -12,30 +12,31 @@ function meterWaitingIncrement(sinceLast, speedKmh) {
 function advanceMeterAnchor(anchor, position, nowMs) {
   const { lat, lng } = position;
   const acc = Number(position.accuracy);
-  const thresholdKm = Math.max(0.04, Number.isFinite(acc) && acc > 0 ? (acc * 2) / 1000 : 0);
+  const thresholdMeters = Number.isFinite(acc) && acc > 0 ? acc * 0.3 : 2;
+  const thresholdKm = Math.max(0.0015, Math.min(0.006, thresholdMeters / 1000));
+  const reportedSpeed = position.speed == null ? NaN : Number(position.speed);
+  const reportedSpeedKmh = Number.isFinite(reportedSpeed) && reportedSpeed >= 0 && reportedSpeed <= 55
+    ? reportedSpeed * 3.6
+    : null;
 
   // Some devices report zero speed while moving, so distance is derived from GPS coordinates.
   if (!anchor) {
-    return { anchor: { lat, lng, t: nowMs, speed: 0 }, distanceKm: 0 };
+    return { anchor: { lat, lng, t: nowMs, speed: reportedSpeedKmh == null ? 0 : reportedSpeedKmh }, distanceKm: 0 };
   }
 
   const distanceKm = haversine(anchor.lat, anchor.lng, lat, lng);
   if (distanceKm > 2) {
-    return { anchor: { lat, lng, t: nowMs, speed: 0 }, distanceKm: 0 };
+    return { anchor: { lat, lng, t: nowMs, speed: reportedSpeedKmh == null ? 0 : reportedSpeedKmh }, distanceKm: 0 };
   }
 
-  if (distanceKm >= thresholdKm) {
-    const hours = Math.max((nowMs - anchor.t) / 3600000, 1 / 3600);
-    const speed = distanceKm / hours;
-    return {
-      anchor: { lat, lng, t: nowMs, speed: speed > 200 ? 0 : speed },
-      distanceKm,
-    };
-  }
-
+  const hours = Math.max((nowMs - anchor.t) / 3600000, 1 / 3600);
+  const derivedSpeed = distanceKm / hours;
+  const speed = reportedSpeedKmh > 0 || distanceKm < thresholdKm
+    ? reportedSpeedKmh == null ? derivedSpeed : reportedSpeedKmh
+    : derivedSpeed;
   return {
-    anchor: nowMs - anchor.t > 12000 ? { ...anchor, speed: 0 } : anchor,
-    distanceKm: 0,
+    anchor: { lat, lng, t: nowMs, speed: speed > 200 ? 0 : speed },
+    distanceKm: distanceKm >= thresholdKm ? distanceKm : 0,
   };
 }
 

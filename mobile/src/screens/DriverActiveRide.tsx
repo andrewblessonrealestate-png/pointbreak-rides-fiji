@@ -319,8 +319,7 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
         lastSent = { lat: position.lat, lng: position.lng, at: now };
 
         const socket = getSocket();
-        const socketConnected = !!socket?.connected;
-        if (socketConnected) {
+        if (status !== "in_progress" && socket?.connected) {
           socket.emit("driver_location", {
             ride_id: rideId,
             lat: position.lat,
@@ -329,14 +328,13 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
             speed: position.speed,
           });
         }
-        const locationBody: Record<string, unknown> = { lat: position.lat, lng: position.lng };
-        if (!socketConnected) {
-          Object.assign(locationBody, {
-            ride_id: rideId,
-            accuracy: position.accuracy,
-            speed: position.speed,
-          });
-        }
+        const locationBody: Record<string, unknown> = {
+          ride_id: rideId,
+          lat: position.lat,
+          lng: position.lng,
+          accuracy: position.accuracy,
+          speed: position.speed,
+        };
         api<{ ride_location_update?: {
           ride_id: string;
           meter_distance_km?: number;
