@@ -17,6 +17,7 @@ import { isDriverApp } from "../appMode";
 import { bearing, haversine, skipFrequentStationaryUpdate, watchCurrentLocation } from "../geo";
 import MapView, { MapMarker, MapPoint } from "../components/MapView";
 import TaxiMeter from "../components/TaxiMeter";
+import useRideMeterNotification from "../rideMeterNotification";
 
 type Props = {
   rideId: string;
@@ -202,6 +203,8 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   }, [rideId]);
 
   const status = ride?.status || "accepted";
+
+  useRideMeterNotification(ride, "driver");
 
   useEffect(() => {
     if (status !== "in_progress") return;

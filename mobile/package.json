@@ -14,6 +14,7 @@
     "package:infinityfree-apk": "node scripts/package-infinityfree-apk.js"
   },
   "dependencies": {
+    "@capacitor/core": "^6.2.4",
     "@expo/metro-runtime": "~57.0.15",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
     "@react-native-async-storage/async-storage": "2.2.0",

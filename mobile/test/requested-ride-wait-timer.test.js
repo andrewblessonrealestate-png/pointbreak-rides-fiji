@@ -239,6 +239,38 @@ test("driver ride GPS falls back to foreground location when native GPS fails", 
   }
 });
 
+test("ride notification snapshot formats the same live meter for riders and drivers", () => {
+  const { rideMeterSnapshot } = load("rideMeterNotification.ts", {
+    "./nativeBridge": {},
+    "./rideMeterDisplay": load("rideMeterDisplay.ts"),
+    "./theme": loadTheme(),
+    "react": { useEffect() {}, useRef: (current) => ({ current }) },
+  });
+  const ride = {
+    status: "in_progress",
+    fare: 2,
+    distance_km: 3,
+    meter_distance_km: 1.25,
+    meter_fare: 4.5,
+    meter_wait_min: 1,
+    meter_duration_min: 3,
+    meter_started_at: "2026-03-05 00:00:00",
+    speed_kmh: 0,
+    stopped_recv_at: Date.UTC(2026, 2, 5, 0, 0, 55),
+  };
+  const now = Date.UTC(2026, 2, 5, 0, 1, 0);
+
+  assert.deepEqual(rideMeterSnapshot(ride, "driver", now), {
+    role: "driver",
+    status: "Trip in progress",
+    fare: "FJ$4.51",
+    waiting: "01:05",
+    distance: "1.25 km",
+    elapsed: "1 min",
+  });
+  assert.equal(rideMeterSnapshot(ride, "rider", now).role, "rider");
+});
+
 test("stationary visual updates are limited without suppressing movement or the five-second meter update", () => {
   const { skipFrequentStationaryUpdate } = load("geo.ts", {
     "./nativeGps": { nativeGpsAvailable: () => false },

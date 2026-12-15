@@ -73,6 +73,13 @@ jobs:
           }
           EOF
           npx cap add android
+          mkdir -p android/app/src/main/java/fj/pointbreak/rides
+          mkdir -p android/app/src/main/res/layout android/app/src/main/res/drawable android/app/src/main/res/xml android/app/src/main/res/values
+          cp native/android/MainActivity.java native/android/RideMeterPlugin.java native/android/RideMeterWidgetProvider.java android/app/src/main/java/fj/pointbreak/rides/
+          cp -R native/android/res/layout/. android/app/src/main/res/layout/
+          cp -R native/android/res/drawable/. android/app/src/main/res/drawable/
+          cp -R native/android/res/xml/. android/app/src/main/res/xml/
+          cp -R native/android/res/values/. android/app/src/main/res/values/
           test -f android/app/src/main/assets/public/index.html
           node <<'NODE'
           const fs = require('fs');
@@ -126,6 +133,7 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" /><uses-permission android:name="android.permission.POST_NOTIFICATIONS" /><uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" /><uses-permission android:name="android.permission.WAKE_LOCK" /><uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" /><uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" /><application#' "$M"
           sed -i 's#<application#<application android:usesCleartextTraffic="false"#' "$M"
+          sed -i 's#</application>#<receiver android:name=".RideMeterWidgetProvider" android:label="Vitify Ride Meter" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/ride_meter_widget_info" /></receiver></application>#' "$M"
           sed -i '0,/<\/activity>/s#</activity>#<intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="https" android:host="pointbreakridesfj.site.je" /></intent-filter></activity>#' "$M"
           grep -c pointbreakridesfj.site.je "$M"
 

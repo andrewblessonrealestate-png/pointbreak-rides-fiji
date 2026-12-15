@@ -1,3 +1,5 @@
+import { registerPlugin } from "@capacitor/core";
+
 export type PluginListener = { remove(): Promise<void> };
 
 export type PushPlugin = {
@@ -50,6 +52,18 @@ export type FileOpenerPlugin = {
   open(options: { filePath: string; contentType: string; openWithDefault: boolean }): Promise<void>;
 };
 
+export type RideMeterPlugin = {
+  updateRideMeter(snapshot: {
+    role: "rider" | "driver";
+    status: string;
+    fare: string;
+    waiting: string;
+    distance: string;
+    elapsed: string;
+  }): Promise<void>;
+  clearRideMeter(): Promise<void>;
+};
+
 type NativePlugins = {
   PushNotifications: PushPlugin;
   LocalNotifications: LocalNotificationsPlugin;
@@ -59,7 +73,10 @@ type NativePlugins = {
   Device: DevicePlugin;
   Filesystem: FilesystemPlugin;
   FileOpener: FileOpenerPlugin;
+  RideMeter: RideMeterPlugin;
 };
+
+const RideMeterProxy = registerPlugin<RideMeterPlugin>("RideMeter");
 
 type CapacitorBridge = {
   isNativePlatform?: () => boolean;
@@ -83,5 +100,8 @@ export function isAndroidApp(): boolean {
 export function nativePlugin<K extends keyof NativePlugins>(name: K): NativePlugins[K] | null {
   const cap = bridge();
   if (!cap?.isNativePlatform?.()) return null;
+  if (name === "RideMeter") {
+    return (cap.getPlatform?.() === "android" ? RideMeterProxy : null) as NativePlugins[K] | null;
+  }
   return cap.Plugins?.[name] ?? null;
 }
