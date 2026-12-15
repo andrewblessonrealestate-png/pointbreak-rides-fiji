@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   View,
   Text,
+  ScrollView,
   TextInput,
   TouchableOpacity,
   StyleSheet,
@@ -483,9 +484,14 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   }
 
   return (
-    <View style={[styles.screen, status !== "in_progress" && { paddingBottom: insets.bottom }]}>
+    <View
+      style={[
+        styles.screen,
+        status !== "in_progress" && status !== "completed" && { paddingBottom: insets.bottom },
+      ]}
+    >
       <MapView
-        style={status === "in_progress" ? StyleSheet.absoluteFill : { flex: 1 }}
+        style={status === "in_progress" || status === "completed" ? StyleSheet.absoluteFill : { flex: 1 }}
         center={mapCenter}
         zoom={mapZoom}
         markers={markers}
@@ -520,6 +526,8 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
         }}
         style={[
           styles.card,
+          status === "completed" && styles.completionCard,
+          status === "completed" && { paddingBottom: insets.bottom + 18 },
           status === "in_progress" && styles.meterSheet,
           status === "in_progress" && { paddingBottom: insets.bottom + 18 },
           status === "in_progress" && { transform: [{ translateY: meterSheetY }] },
@@ -543,42 +551,47 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
           </View>
         ) : null}
         {status === "completed" ? (
-          <View style={styles.completeBlock}>
-            <Text style={styles.completeEmoji}>🌊</Text>
-            <Text style={styles.completeTitle}>Trip complete!</Text>
-            <Text style={styles.completeSub}>
-              {ride.pickup_place} → {ride.dropoff_place} · 👥 {ride.passengers || 1}
-            </Text>
-            <View style={styles.summaryRow}>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryValue}>{fmtFare(ride.fare)}</Text>
-                <Text style={styles.summaryLabel}>Fare</Text>
+          <>
+            <ScrollView style={styles.completionDetails} contentContainerStyle={styles.completeBlock}>
+              <Text style={styles.completeEmoji}>🌊</Text>
+              <Text style={styles.completeTitle}>Trip complete!</Text>
+              <Text style={styles.completeSub}>
+                {ride.pickup_place} → {ride.dropoff_place} · 👥 {ride.passengers || 1}
+              </Text>
+              <View style={styles.summaryRow}>
+                <View style={styles.summaryCard}>
+                  <Text style={styles.summaryValue}>{fmtFare(ride.fare)}</Text>
+                  <Text style={styles.summaryLabel}>Fare</Text>
+                </View>
+                <View style={styles.summaryCard}>
+                  <Text style={styles.summaryValue}>{fmtKm(ride.distance_km)}</Text>
+                  <Text style={styles.summaryLabel}>Distance</Text>
+                </View>
+                <View style={styles.summaryCard}>
+                  <Text style={styles.summaryValue}>{fmtDuration(ride.duration_min)}</Text>
+                  <Text style={styles.summaryLabel}>Duration</Text>
+                </View>
               </View>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryValue}>{fmtKm(ride.distance_km)}</Text>
-                <Text style={styles.summaryLabel}>Distance</Text>
-              </View>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryValue}>{fmtDuration(ride.duration_min)}</Text>
-                <Text style={styles.summaryLabel}>Duration</Text>
-              </View>
-            </View>
-            {ride.rating != null ? (
-              <View style={styles.riderRating}>
-                <Text style={styles.riderRatingStars}>
-                  {"★".repeat(ride.rating)}{"☆".repeat(5 - ride.rating)}
-                </Text>
-                <Text style={styles.riderRatingMessage}>
-                  The rider gave you {ride.rating} {ride.rating === 1 ? "star" : "stars"} — great job!
-                </Text>
-              </View>
-            ) : (
-              <Text style={styles.ratingPending}>Rider rating will appear here after they rate.</Text>
-            )}
-            <TouchableOpacity style={[styles.primaryBtn, { marginTop: 16 }]} onPress={onDone}>
+              {ride.rating != null ? (
+                <View style={styles.riderRating}>
+                  <Text style={styles.riderRatingStars}>
+                    {"★".repeat(ride.rating)}{"☆".repeat(5 - ride.rating)}
+                  </Text>
+                  <Text style={styles.riderRatingMessage}>
+                    The rider gave you {ride.rating} {ride.rating === 1 ? "star" : "stars"} — great job!
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.ratingPending}>Rider rating will appear here after they rate.</Text>
+              )}
+            </ScrollView>
+            <TouchableOpacity
+              style={[styles.primaryBtn, styles.completeAction, { marginTop: 16 }]}
+              onPress={onDone}
+            >
               <Text style={styles.primaryBtnText}>Done — back to work</Text>
             </TouchableOpacity>
-          </View>
+          </>
         ) : status === "requested" ? (
           <View style={styles.completeBlock}>
             <Text style={[styles.completeTitle, { color: colors.amber }]}>Offer expired</Text>
@@ -768,6 +781,17 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.22,
     shadowRadius: 12,
   },
+  completionCard: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 2,
+    elevation: 16,
+    maxHeight: "90%",
+  },
+  completionDetails: { flexShrink: 1 },
+  completeAction: { backgroundColor: colors.ocean },
   meterSheetGrabHit: {
     alignItems: "center",
     paddingTop: 2,

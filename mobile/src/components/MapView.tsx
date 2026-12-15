@@ -14,6 +14,8 @@ import {
   DARK_TILE_URL_TEMPLATE,
   TILE_ATTRIBUTION,
   DARK_TILE_ATTRIBUTION,
+  DARK_ROAD_COLOR,
+  DARK_ROAD_CASING,
   ROUTE_COLOR,
   ROUTE_CASING,
   ROUTE_SHADOW,
@@ -146,6 +148,24 @@ function setBasemap(isDark) {
           ? ${JSON.stringify(DARK_MAP_STYLE_URL)}
           : ${JSON.stringify(MAP_STYLE_URL)}
       }).addTo(map);
+      if (isDark) {
+        var maplibreMap = basemapLayer.getMaplibreMap();
+        var styleRoads = function () {
+          var style = maplibreMap.getStyle();
+          if (!style || !style.layers) return;
+          style.layers.forEach(function (layer) {
+            if (layer.type !== "line" || layer["source-layer"] !== "transportation" ||
+                !/^(highway|road)_/.test(layer.id)) return;
+            maplibreMap.setPaintProperty(
+              layer.id,
+              "line-color",
+              layer.id.endsWith("_casing") ? "${DARK_ROAD_CASING}" : "${DARK_ROAD_COLOR}"
+            );
+          });
+        };
+        if (maplibreMap.isStyleLoaded()) styleRoads();
+        else maplibreMap.once("style.load", styleRoads);
+      }
       return;
     } catch (e) {
       // No WebGL on this device — fall back to the matching raster style.
