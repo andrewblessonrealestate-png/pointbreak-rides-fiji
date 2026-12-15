@@ -257,6 +257,7 @@ module.exports = (db, matchingEngine) => {
           lat,
           lng,
           accuracy: req.body.accuracy,
+          speed: req.body.speed,
         });
         rideLocationUpdate = {
           ride_id: ride.id,

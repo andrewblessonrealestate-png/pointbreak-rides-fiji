@@ -31,11 +31,16 @@ function advanceMeterAnchor(anchor, position, nowMs) {
 
   const hours = Math.max((nowMs - anchor.t) / 3600000, 1 / 3600);
   const derivedSpeed = distanceKm / hours;
-  const speed = reportedSpeedKmh > 0 || distanceKm < thresholdKm
-    ? reportedSpeedKmh == null ? derivedSpeed : reportedSpeedKmh
-    : derivedSpeed;
+  const speed = reportedSpeedKmh == null
+    ? derivedSpeed
+    : reportedSpeedKmh > 0 || distanceKm < thresholdKm
+      ? reportedSpeedKmh
+      : derivedSpeed;
+  const nextAnchor = distanceKm >= thresholdKm
+    ? { lat, lng, t: nowMs, speed: speed > 200 ? 0 : speed }
+    : { ...anchor, speed: speed > 200 ? 0 : speed };
   return {
-    anchor: { lat, lng, t: nowMs, speed: speed > 200 ? 0 : speed },
+    anchor: nextAnchor,
     distanceKm: distanceKm >= thresholdKm ? distanceKm : 0,
   };
 }

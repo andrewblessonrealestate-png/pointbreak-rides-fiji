@@ -101,6 +101,7 @@ function initMap() {
   });
   setBasemap(true);
   map.setView([-18.1416, 178.4419], 12);
+  observeMapSize();
   markerLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
   vehicleLayer = L.layerGroup().addTo(map);
@@ -112,6 +113,26 @@ function initMap() {
       window.ReactNativeWebView.postMessage(JSON.stringify({ t: "map_click", lat: e.latlng.lat, lng: e.latlng.lng }));
     }
   });
+}
+
+function invalidateMapSize() {
+  if (!map) return;
+  requestAnimationFrame(function () {
+    if (map) map.invalidateSize({ pan: false, animate: false });
+  });
+}
+
+function observeMapSize() {
+  var element = document.getElementById("map");
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(invalidateMapSize).observe(element);
+  }
+  window.addEventListener("resize", invalidateMapSize);
+  window.addEventListener("orientationchange", invalidateMapSize);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", invalidateMapSize);
+  }
+  setTimeout(invalidateMapSize, 0);
 }
 
 function setBasemap(isDark) {
@@ -214,6 +235,7 @@ function applyState(s) {
 }
 
 initMap();
+window.__pb_invalidateMapSize = invalidateMapSize;
 window.__pb_setState = applyState;
 window.__pb_setAppearance = function (mode) {
   setBasemap(mode === "dark");
@@ -268,7 +290,10 @@ export default function MapView({
   }, [payload, ready]);
 
   return (
-    <View style={[styles.container, style]}>
+    <View
+      style={[styles.container, style]}
+      onLayout={() => webRef.current?.injectJavaScript("window.__pb_invalidateMapSize(); true;")}
+    >
       <WebView
         ref={webRef}
         originWhitelist={["*"]}
