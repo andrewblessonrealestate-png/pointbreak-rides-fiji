@@ -32,6 +32,28 @@ test('meter converts GPS speed to km/h for waiting detection before a long movem
   assert.equal(meterWaitingIncrement(5 / 60, 3 * 3.6), 0);
 });
 
+test('meter accumulates movement until it clears the GPS accuracy threshold', () => {
+  const start = { lat: -18.1416, lng: 178.4419, t: 1000, speed: 0 };
+  const first = advanceMeterAnchor(start, {
+    lat: -18.14159,
+    lng: 178.4419,
+    accuracy: 5,
+    speed: 0,
+  }, 3000);
+  assert.equal(first.distanceKm, 0);
+  assert.equal(first.anchor.lat, start.lat);
+  assert.equal(first.anchor.t, start.t);
+
+  const second = advanceMeterAnchor(first.anchor, {
+    lat: -18.14157,
+    lng: 178.4419,
+    accuracy: 5,
+    speed: 0,
+  }, 5000);
+  assert.ok(second.distanceKm > 0.003);
+  assert.equal(second.anchor.lat, -18.14157);
+});
+
 test('meter switches from moving to waiting when GPS speed falls below 10 km/h', () => {
   const moving = { lat: -18.1416, lng: 178.4419, t: 1000, speed: 15 };
   const stopped = advanceMeterAnchor(moving, {

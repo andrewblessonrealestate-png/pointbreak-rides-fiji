@@ -76,7 +76,7 @@ test('driver location HTTP fallback updates and broadcasts the active ride meter
   });
 
   const token = generateTokens('user-1', 'driver').accessToken;
-  const updateLocation = async (lat) => {
+  const updateLocation = async (lat, speed = 0) => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/drivers/location`, {
       method: 'POST',
       headers: {
@@ -88,7 +88,7 @@ test('driver location HTTP fallback updates and broadcasts the active ride meter
         lat,
         lng: 178.4419,
         accuracy: 5,
-        speed: 0,
+        speed,
       }),
     });
     return { status: response.status, body: await response.json() };
@@ -98,9 +98,10 @@ test('driver location HTTP fallback updates and broadcasts the active ride meter
   assert.equal(first.status, 200);
   assert.ok(first.body.ride_location_update.meter_wait_min > 0);
 
-  const moved = await updateLocation(-18.1407);
+  const moved = await updateLocation(-18.1407, 4);
   assert.equal(moved.status, 200);
   assert.ok(moved.body.ride_location_update.meter_distance_km > 0.09);
+  assert.equal(moved.body.ride_location_update.speed_kmh, 14.4);
   assert.equal(emitted.length, 2);
   assert.equal(emitted[1].userId, 'rider-1');
   assert.equal(emitted[1].event, 'ride_location_update');
