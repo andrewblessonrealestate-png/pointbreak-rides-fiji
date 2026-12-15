@@ -1,4 +1,5 @@
 import { toRad } from "../geo";
+import type { Map as MapLibreMap } from "maplibre-gl";
 
 export interface MapMarker {
   id: string;
@@ -41,6 +42,28 @@ export const MAP_STYLE_URL =
 export const DARK_MAP_STYLE_URL =
   process.env.EXPO_PUBLIC_MAP_DARK_STYLE_URL || "https://tiles.openfreemap.org/styles/dark";
 export const USE_VECTOR_BASEMAP = !!MAP_STYLE_URL && MAP_STYLE_URL !== "raster";
+export const DARK_ROAD_COLOR = "#258FFF";
+export const DARK_ROAD_CASING = "#123B64";
+
+export function highlightDarkRoads(map: MapLibreMap) {
+  const apply = () => {
+    map.getStyle().layers.forEach((layer) => {
+      if (
+        layer.type !== "line" ||
+        layer["source-layer"] !== "transportation" ||
+        !/^(highway|road)_/.test(layer.id)
+      ) return;
+      map.setPaintProperty(
+        layer.id,
+        "line-color",
+        layer.id.endsWith("_casing") ? DARK_ROAD_CASING : DARK_ROAD_COLOR
+      );
+    });
+  };
+
+  if (map.isStyleLoaded()) apply();
+  else map.once("style.load", apply);
+}
 
 export const TILE_URL_TEMPLATE =
   process.env.EXPO_PUBLIC_TILE_URL_TEMPLATE || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
