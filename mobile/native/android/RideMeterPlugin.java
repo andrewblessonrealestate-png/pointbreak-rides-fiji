@@ -44,6 +44,7 @@ public class RideMeterPlugin extends Plugin {
                     .bigText(fare + "  ·  Wait " + waiting + "  ·  Distance " + distance + "  ·  Elapsed " + elapsed))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .setDefaults(0)
                 .setContentIntent(RideMeterWidgetProvider.openAppIntent(getContext()));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 builder.setSubText(status)
@@ -51,8 +52,6 @@ public class RideMeterPlugin extends Plugin {
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
                     .setColor(Color.rgb(2, 38, 110));
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setSilent(true);
-
             NotificationManager manager = (NotificationManager) getContext()
                 .getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager != null) manager.notify(NOTIFICATION_ID, builder.build());
