@@ -199,6 +199,46 @@ test("stationary GPS fixes reach the ride meter without moving the map position"
   }
 });
 
+test("driver ride GPS falls back to foreground location when native GPS fails", () => {
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  let success;
+  let stopped = false;
+  const errors = [];
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { geolocation: {
+      watchPosition(onSuccess) { success = onSuccess; return 42; },
+      clearWatch(id) { assert.equal(id, 42); stopped = true; },
+    } },
+  });
+
+  try {
+    const { watchCurrentLocation } = load("geo.ts", {
+      "./nativeGps": {
+        nativeGpsAvailable: () => true,
+        startNativeWatch: async (_onFix, onError) => {
+          onError("NOT_AUTHORIZED");
+          throw new Error("Native GPS is unavailable");
+        },
+      },
+      "expo-location": {},
+    });
+    const positions = [];
+    const stop = watchCurrentLocation(
+      (position) => positions.push(position),
+      (error) => errors.push(error.message)
+    );
+    success({ coords: { latitude: -17.8, longitude: 177.4, accuracy: 10, speed: 0 } });
+    assert.deepEqual(positions, [{ lat: -17.8, lng: 177.4, accuracy: 10, speed: 0 }]);
+    assert.match(errors[0], /Switching to foreground location/);
+    stop();
+    assert.equal(stopped, true);
+  } finally {
+    if (oldNavigator) Object.defineProperty(globalThis, "navigator", oldNavigator);
+    else delete globalThis.navigator;
+  }
+});
+
 test("stationary visual updates are limited without suppressing movement or the five-second meter update", () => {
   const { skipFrequentStationaryUpdate } = load("geo.ts", {
     "./nativeGps": { nativeGpsAvailable: () => false },
