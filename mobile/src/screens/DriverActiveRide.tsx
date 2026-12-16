@@ -578,8 +578,12 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
             ) : (
               <Text style={styles.ratingPending}>Rider rating will appear here after they rate.</Text>
             )}
-            <TouchableOpacity style={[styles.primaryBtn, { marginTop: 16 }]} onPress={onDone}>
-              <Text style={styles.primaryBtnText}>Done — back to work</Text>
+            <TouchableOpacity
+              style={[styles.primaryBtn, { marginTop: 16, backgroundColor: colors.ocean, borderWidth: 1, borderColor: colors.sky }]}
+              onPress={onDone}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.primaryBtnText, { color: "#fff" }]}>Done — back to work</Text>
             </TouchableOpacity>
           </View>
         ) : status === "requested" ? (
