@@ -17,6 +17,7 @@ import {
   DARK_TILE_URL_TEMPLATE,
   TILE_ATTRIBUTION,
   DARK_TILE_ATTRIBUTION,
+  highlightDarkRoads,
   ROUTE_COLOR,
   ROUTE_CASING,
   ROUTE_SHADOW,
@@ -88,7 +89,9 @@ function initLeaflet(
 
     if (USE_VECTOR_BASEMAP) {
       try {
-        return L.maplibreGL({ style: isDark ? DARK_MAP_STYLE_URL : MAP_STYLE_URL }).addTo(map);
+        const layer = L.maplibreGL({ style: isDark ? DARK_MAP_STYLE_URL : MAP_STYLE_URL }).addTo(map);
+        if (isDark) highlightDarkRoads(layer.getMaplibreMap());
+        return layer;
       } catch {
         // No WebGL (old browser, software rendering disabled) — use raster.
         return rasterBasemap();
@@ -147,7 +150,9 @@ function updateBasemap(rt: MapRuntime, darkMode: boolean) {
   const styleUrl = darkMode ? DARK_MAP_STYLE_URL : MAP_STYLE_URL;
   if (USE_VECTOR_BASEMAP) {
     try {
-      rt.basemap = L.maplibreGL({ style: styleUrl }).addTo(rt.map);
+      const layer = L.maplibreGL({ style: styleUrl }).addTo(rt.map);
+      rt.basemap = layer;
+      if (darkMode) highlightDarkRoads(layer.getMaplibreMap());
     } catch {
       rt.basemap = L.tileLayer(
         darkMode ? DARK_TILE_URL_TEMPLATE : TILE_URL_TEMPLATE,
