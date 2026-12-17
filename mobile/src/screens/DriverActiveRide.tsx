@@ -18,6 +18,7 @@ import { isDriverApp } from "../appMode";
 import { bearing, haversine, skipFrequentStationaryUpdate, watchCurrentLocation } from "../geo";
 import MapView, { MapMarker, MapPoint } from "../components/MapView";
 import TaxiMeter from "../components/TaxiMeter";
+import useRideMeterNotification from "../rideMeterNotification";
 
 type Props = {
   rideId: string;
@@ -203,6 +204,8 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
   }, [rideId]);
 
   const status = ride?.status || "accepted";
+
+  useRideMeterNotification(ride, "driver");
 
   useEffect(() => {
     if (status !== "in_progress") return;
@@ -586,10 +589,11 @@ export default function DriverActiveRide({ rideId, onDone }: Props) {
               )}
             </ScrollView>
             <TouchableOpacity
-              style={[styles.primaryBtn, styles.completeAction, { marginTop: 16 }]}
+              style={[styles.primaryBtn, styles.completeAction, { marginTop: 16, borderWidth: 1, borderColor: colors.sky }]}
               onPress={onDone}
+              accessibilityRole="button"
             >
-              <Text style={styles.primaryBtnText}>Done — back to work</Text>
+              <Text style={[styles.primaryBtnText, { color: "#fff" }]}>Done — back to work</Text>
             </TouchableOpacity>
           </>
         ) : status === "requested" ? (

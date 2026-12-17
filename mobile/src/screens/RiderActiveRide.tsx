@@ -20,6 +20,7 @@ import TaxiMeter from "../components/TaxiMeter";
 import { SEATBELT_NOTICE_MS, shouldShowSeatbeltNotice } from "../rideMeterDisplay";
 import { bearing, haversine } from "../geo";
 import { confirmAsync } from "../confirm";
+import useRideMeterNotification from "../rideMeterNotification";
 
 const USE_NATIVE_ANIMATION_DRIVER = Platform.OS !== "web";
 const METER_SHEET_PEEK_HEIGHT = 64;
@@ -251,6 +252,8 @@ export default function RiderActiveRide({ rideId, onClose }: Props) {
   }, [rideId, refresh]);
 
   const status = ride?.status || "requested";
+  useRideMeterNotification(ride, "rider");
+
   useEffect(() => {
     if (status !== "in_progress") return;
     const timer = setInterval(() => {

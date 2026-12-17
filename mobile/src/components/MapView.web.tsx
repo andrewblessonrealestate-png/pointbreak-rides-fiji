@@ -330,7 +330,17 @@ export default function MapView({
 
   useEffect(() => {
     let raf = 0;
+    let resizeRaf = 0;
     let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let observedElement: HTMLDivElement | null = null;
+
+    const invalidateSize = () => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        bundleRef.current?.map.invalidateSize({ pan: false, animate: false });
+      });
+    };
 
     // Try immediately: by the time effects run the container is already laid
     // out. Fall back to animation frames only if it still has no size (e.g. it
@@ -338,9 +348,16 @@ export default function MapView({
     const start = (): boolean => {
       if (cancelled) return true;
       const el = document.getElementById(domId) as HTMLDivElement | null;
-      if (!el || el.clientWidth === 0) return false;
+      if (!el || el.clientWidth === 0 || el.clientHeight === 0) return false;
       try {
         bundleRef.current = initLeaflet(el, clickRef, darkMode);
+        observedElement = el;
+        if (typeof ResizeObserver !== "undefined") {
+          resizeObserver = new ResizeObserver(invalidateSize);
+          resizeObserver.observe(el);
+        } else {
+          window.addEventListener("resize", invalidateSize);
+        }
         force((n) => n + 1);
       } catch (err) {
         // WebGL unavailable / style failed to load — keep the app usable.
@@ -359,6 +376,11 @@ export default function MapView({
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(resizeRaf);
+      resizeObserver?.disconnect();
+      if (!resizeObserver && observedElement) {
+        window.removeEventListener("resize", invalidateSize);
+      }
       if (bundleRef.current) {
         bundleRef.current.map.remove();
         bundleRef.current = null;
